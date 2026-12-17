@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zaměření">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0a6c8c">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Zaměření místností</title>
+<style>
+:root { color-scheme: light dark; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<style>
+/* Layout: vstupní karta nahoře, soupis místností, dole tvorba obrázku tabulky */
+:root {
+  --bg: #f2f5f7;
+  --surface: #ffffff;
+  --ink: #12202b;
+  --muted: #5d6e7b;
+  --line: #d3dce3;
+  --accent: #0a6c8c;
+  --accent-ink: #ffffff;
+  --soft: #e3f0f5;
+  --danger: #b3341f;
+  --f-head: -apple-system, "SF Pro Display", "Segoe UI", system-ui, Roboto, sans-serif;
+  --f-body: -apple-system, "SF Pro Text", "Segoe UI", system-ui, Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f171d; --surface: #17232c; --ink: #e6eef3; --muted: #93a6b3;
+    --line: #2a3b47; --accent: #4fb8d8; --accent-ink: #06222c; --soft: #1b3340; --danger: #ff8a73;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f171d; --surface: #17232c; --ink: #e6eef3; --muted: #93a6b3;
+  --line: #2a3b47; --accent: #4fb8d8; --accent-ink: #06222c; --soft: #1b3340; --danger: #ff8a73;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.45;
+  padding-block: 12px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+h1 { font-family: var(--f-head); font-size: 22px; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+.totals {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  background: var(--accent); color: var(--accent-ink); border-radius: 10px; padding: 10px 12px;
+}
+.totals div { min-width: 0; }
+.totals .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.85; }
+.totals .v { font-family: var(--f-head); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.totals .u { font-size: 12px; font-weight: 500; opacity: 0.85; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+form { display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; min-width: 0; }
+input[type="text"] {
+  font: inherit; font-size: 16px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; width: 100%; min-width: 0;
+}
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.grp { font-family: var(--f-head); font-size: 13px; color: var(--accent); margin: 2px 0 -4px; font-weight: 700; }
+.dims { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.live {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; background: var(--soft);
+  border-radius: 8px; padding: 10px; font-variant-numeric: tabular-nums;
+}
+.live .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.live .v { font-family: var(--f-head); font-weight: 700; font-size: 17px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+button {
+  font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--ink); padding: 11px 14px; cursor: pointer; min-height: 44px;
+}
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); flex: 1 1 auto; }
+button.danger { color: var(--danger); }
+button.small { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.hint { font-size: 12.5px; color: var(--muted); margin: 0; }
+.list { display: flex; flex-direction: column; gap: 10px; }
+.item { display: flex; flex-direction: column; gap: 6px; }
+.item h3 { font-family: var(--f-head); font-size: 17px; margin: 0; overflow-wrap: anywhere; }
+.item .dimline { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.item .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-variant-numeric: tabular-nums; }
+.item .nums b { font-family: var(--f-head); font-size: 16px; }
+.item .nums span { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.colors { font-size: 13px; overflow-wrap: anywhere; }
+.note { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.item.now { border-color: var(--accent); box-shadow: 0 0 0 2px var(--soft); }
+.badge { font-family: var(--f-body); font-size: 11px; font-weight: 600; color: var(--accent); background: var(--soft); border-radius: 99px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; }
+.contact { display: flex; flex-direction: column; gap: 10px; }
+.contact h2 { font-family: var(--f-head); font-size: 16px; margin: 0; }
+label.file { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px; font-size: 13px; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; flex-direction: row; }
+.cn { margin-top: 2px; }
+.cn textarea { font: inherit; font-size: 15px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; min-height: 60px; resize: vertical; }
+.cn textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.empty { text-align: center; color: var(--muted); padding: 22px 12px; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar h2, .card h2 { font-family: var(--f-head); font-size: 16px; margin: 0; }
+textarea.out { width: 100%; min-height: 120px; font: 12px/1.4 ui-monospace, Menlo, monospace; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.dictbar { display: flex; flex-direction: column; gap: 8px; background: var(--soft); border-radius: 8px; padding: 10px; }
+.dictbar .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+button.mic { display: inline-flex; align-items: center; gap: 8px; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.mic svg { width: 18px; height: 18px; fill: currentColor; }
+button.mic.on { background: var(--danger); border-color: var(--danger); color: #fff; }
+label.chk { flex-direction: row; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--ink); }
+label.chk input { width: auto; }
+.dfield { font-family: var(--f-head); font-weight: 700; font-size: 15px; }
+.dstat { font-size: 13px; color: var(--muted); min-height: 1.4em; overflow-wrap: anywhere; }
+input.target { border-color: var(--accent); box-shadow: 0 0 0 3px var(--soft); }
+.make { display: flex; flex-direction: column; gap: 10px; }
+.make .opts { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.shotbox { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+.shot { display: block; width: 100%; min-width: 900px; border: 0; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; -webkit-touch-callout: default; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Zaměření místností</h1>
+    <p class="sub">Diktujte do formuláře, nebo pište. Bez tlačítka mikrofonu použijte mikrofon na klávesnici.</p>
+  </header>
+
+  <section class="totals" aria-label="Součty">
+    <div><div class="k">Místností</div><div class="v" id="tCount">0</div></div>
+    <div><div class="k">Strop</div><div class="v"><span id="tFloor">0,00</span> <span class="u">m²</span></div></div>
+    <div><div class="k">Stěny</div><div class="v"><span id="tWalls">0,00</span> <span class="u">m²</span></div></div>
+    <div><div class="k">Sokl</div><div class="v"><span id="tSokl">0,00</span> <span class="u">m²</span></div></div>
+  </section>
+
+  <section class="card contact">
+    <h2>Kontakt</h2>
+    <label for="kName">Jméno
+      <input id="kName" type="text" autocomplete="name" enterkeyhint="next">
+    </label>
+    <label for="kAddr">Adresa
+      <input id="kAddr" type="text" autocomplete="street-address" enterkeyhint="next">
+    </label>
+    <label for="kTel">Telefon
+      <input id="kTel" type="text" inputmode="tel" autocomplete="tel" enterkeyhint="done">
+    </label>
+  </section>
+
+  <section class="card">
+    <form id="f" autocomplete="off">
+      <div class="dictbar" id="dictbar">
+        <div class="top">
+          <button type="button" class="mic" id="mic">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2z"/></svg>
+            <span id="micLabel">Diktovat</span>
+          </button>
+          <button type="button" class="small" id="prevF">‹ Zpět</button>
+          <button type="button" class="small" id="nextF">Další pole ›</button>
+        </div>
+        <div class="dfield" id="dfield">Pole: prostor</div>
+        <div class="dstat" id="dstat" aria-live="polite">Stiskněte Diktovat a mluvte do označeného pole.</div>
+      </div>
+
+      <label for="name">Prostor
+        <input id="name" type="text" enterkeyhint="next">
+      </label>
+      <div class="dims">
+        <label for="w">š [m]<input id="w" type="text" enterkeyhint="next"></label>
+        <label for="d">d [m]<input id="d" type="text" enterkeyhint="next"></label>
+        <label for="h">v [m]<input id="h" type="text" enterkeyhint="next"></label>
+        <label for="s">Sokl [m]<input id="s" type="text" enterkeyhint="next"></label>
+      </div>
+      <div class="three">
+        <label for="cc">Barva stropu<input id="cc" type="text" enterkeyhint="next"></label>
+        <label for="cw">Barva stěny<input id="cw" type="text" enterkeyhint="next"></label>
+        <label for="cs">Barva soklu<input id="cs" type="text" enterkeyhint="next"></label>
+      </div>
+      <div class="two">
+        <label for="rib">ÚT – počet žeber<input id="rib" type="text" enterkeyhint="next"></label>
+        <label for="cr">ÚT barva<input id="cr" type="text" enterkeyhint="next"></label>
+      </div>
+      <div class="three">
+        <label for="door">Dveře<input id="door" type="text" enterkeyhint="next"></label>
+        <label for="cl">Barva křídla<input id="cl" type="text" enterkeyhint="next"></label>
+        <label for="cz">Barva zárubně<input id="cz" type="text" enterkeyhint="next"></label>
+      </div>
+      <label for="note">Poznámky
+        <input id="note" type="text" enterkeyhint="done">
+      </label>
+      <div class="live" aria-live="polite">
+        <div><div class="k">Strop</div><div class="v"><span id="lFloor">0,00</span> m²</div></div>
+        <div><div class="k">Stěny</div><div class="v"><span id="lWalls">0,00</span> m²</div></div>
+        <div><div class="k">Sokl</div><div class="v"><span id="lSokl">0,00</span> m²</div></div>
+      </div>
+      <div class="row">
+        <button type="submit" class="primary" id="save">Přidat další místnost</button>
+      </div>
+      <p class="hint">Údaje se ukládají samy hned při psaní a diktování, potvrzovat je nemusíte. Čísla stačí říct jako „tři celé pět“ nebo „3,5“. Hodnota „250 cm“ se přepočte na 2,5 m. Sokl je pruh od podlahy nahoru: plocha soklu = obvod krát výška soklu. Stěny (malba) = obvod krát (výška minus sokl). Dveře a okna se neodečítají.</p>
+    </form>
+  </section>
+
+  <section>
+    <div class="toolbar">
+      <h2>Zaměřené místnosti</h2>
+      <div class="row">
+        <button type="button" class="small" id="copy">Kopírovat tabulku</button>
+        <button type="button" class="small" id="bkSave">Uložit zálohu</button>
+        <label class="small file" for="bkLoad">Načíst zálohu<input id="bkLoad" type="file" accept=".json,application/json" hidden></label>
+        <button type="button" class="small danger" id="clear">Smazat vše</button>
+      </div>
+    </div>
+    <p class="hint" id="cloudStat" style="margin-top:6px" aria-live="polite">Údaje jsou uložené jen v tomto telefonu. Pro jistotu občas použijte Uložit zálohu.</p>
+    <div id="out" hidden style="margin-top:10px"></div>
+    <div class="list" id="list" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card make">
+    <h2>Tabulka jako obrázek</h2>
+    <p class="hint">Pořadí sloupců: prostor, š, d, v, sokl, m² stropu, stěn a soklu, barva stěny a ostatní sloupce papírového formuláře.</p>
+    <div class="opts">
+      <label class="chk" for="optM2"><input id="optM2" type="checkbox" checked> Sloupce m² (strop, stěny, sokl) za rozměry</label>
+      <label class="chk" for="optNote"><input id="optNote" type="checkbox"> Přidat sloupec poznámek</label>
+    </div>
+    <button type="button" class="primary" id="make">Vytvořit obrázek tabulky</button>
+    <div id="shotWrap" hidden>
+      <div class="shotbox"><img id="shot" class="shot" alt="Tabulka zaměřených místností"></div>
+      <p class="hint" id="shotHint" style="margin-top:8px"></p>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="primary" id="saveImg">Uložit obrázek</button>
+      </div>
+    </div>
+    <p class="hint" id="makeStat" aria-live="polite"></p>
+  </section>
+</div>
+
+<script>
+(function () {
+  var KEY = "zamereni-mistnosti-v1";
+  var rows = [];
+  var editing = null;
+  var $ = function (id) { return document.getElementById(id); };
+  var ids = ["name", "w", "d", "h", "s", "cc", "cw", "cs", "rib", "cr", "door", "cl", "cz", "note"];
+  var LABELS = ["prostor", "šířka", "délka", "výška", "sokl", "barva stropu", "barva stěny", "barva soklu",
+    "počet žeber", "barva topení", "dveře", "barva křídla", "barva zárubně", "poznámka"];
+
+  var contact = { n: "", a: "", p: "", t: 0 };
+  var CKEY = "zamereni-kontakt-v1";
+  var cloud = { ref: null, ready: false, dirty: false, saving: false, timer: null };
+  function setCloudStat(t) { var el = $("cloudStat"); if (el) el.textContent = t; }
+  function scheduleCloud() {
+    if (!cloud.ready) return;
+    cloud.dirty = true;
+    clearTimeout(cloud.timer);
+    cloud.timer = setTimeout(flushCloud, 800);
+  }
+  function flushCloud() {
+    if (cloud.saving || !cloud.dirty || !cloud.ready) return;
+    cloud.saving = true; cloud.dirty = false;
+    setCloudStat("Ukládám…");
+    var payload = { rows: JSON.parse(JSON.stringify(used())), contact: contact, saved: Date.now() };
+    cloud.ref.set(payload).then(function () {
+      cloud.saving = false;
+      if (cloud.dirty) flushCloud(); else setCloudStat("Uloženo také na vašem účtu Claude. Místnosti najdete i na jiném zařízení.");
+    }, function (err) {
+      cloud.saving = false;
+      var c = err && err.code;
+      if (c === "invalid_argument" || c === "not_granted" || c === "revoked") {
+        cloud.ready = false;
+        setCloudStat("Online ukládání tu není povolené. Místnosti se ukládají jen v tomto prohlížeči.");
+      } else {
+        cloud.dirty = true;
+        setCloudStat("Online uložení se nepovedlo, zkusím to znovu. Místnosti jsou uložené v prohlížeči.");
+        clearTimeout(cloud.timer); cloud.timer = setTimeout(flushCloud, 8000);
+      }
+    });
+  }
+  async function initCloud() {
+    try {
+      var db = window.claude && await window.claude.use("db");
+      var user = window.claude && await window.claude.use("user");
+      if (!db || !user) { setCloudStat("Údaje jsou uložené jen v tomto telefonu. Pro jistotu občas použijte Uložit zálohu."); return; }
+      var uid = await user.id();
+      if (!uid) { setCloudStat("Údaje jsou uložené jen v tomto telefonu. Pro jistotu občas použijte Uložit zálohu."); return; }
+      var ref = db.doc("data/users/" + uid + "/zamereni");
+      var snap = null;
+      for (var tries = 0; tries < 3; tries++) {
+        snap = await ref.get();
+        if (snap.exists || !snap.metadata.fromCache) break;
+        await new Promise(function (r) { setTimeout(r, 2000); });
+      }
+      if (!snap.exists && snap.metadata.fromCache) {
+        setCloudStat("Online úložiště se nepodařilo přečíst. Údaje jsou uložené jen v tomto telefonu. Pro jistotu občas použijte Uložit zálohu.");
+        return;
+      }
+      var remote = (snap.exists && snap.data() && snap.data().rows) || [];
+      var rc = (snap.exists && snap.data() && snap.data().contact) || null;
+      if (rc && (rc.t || 0) > (contact.t || 0)) {
+        contact = { n: rc.n || "", a: rc.a || "", p: rc.p || "", t: rc.t || 0 };
+        try { localStorage.setItem(CKEY, JSON.stringify(contact)); } catch (e) {}
+        fillContact();
+      }
+      var byId = {};
+      rows.forEach(function (r) { byId[r.id] = r; });
+      var merged = [];
+      remote.forEach(function (rr) {
+        var l = byId[rr.id];
+        if (l) { if ((rr.t || 0) > (l.t || 0)) Object.assign(l, rr); merged.push(l); delete byId[rr.id]; }
+        else { var o = blankRow(); Object.assign(o, rr); merged.push(o); }
+      });
+      rows.forEach(function (r) { if (byId[r.id]) merged.push(r); });
+      var curRow = rows.filter(function (r) { return r.id === editing; })[0];
+      rows = merged;
+      if (curRow && isEmpty(curRow) && used().length) {
+        dropEmpty(null);
+        editing = rows[rows.length - 1].id;
+        fillForm(rows[rows.length - 1]);
+      } else if (!rows.some(function (r) { return r.id === editing; })) {
+        if (!rows.length) startRoom(); else { editing = rows[rows.length - 1].id; fillForm(rows[rows.length - 1]); }
+      } else if (!document.activeElement || !document.getElementById("f").contains(document.activeElement)) {
+        fillForm(rows.filter(function (r) { return r.id === editing; })[0]);
+      }
+      try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch (e) {}
+      render();
+      cloud.ref = ref; cloud.ready = true;
+      if (JSON.stringify(used()) !== JSON.stringify(remote) || JSON.stringify(contact) !== JSON.stringify(rc)) { cloud.dirty = true; flushCloud(); }
+      else setCloudStat("Uloženo také na vašem účtu Claude. Místnosti najdete i na jiném zařízení.");
+    } catch (e) {
+      setCloudStat("Údaje jsou uložené jen v tomto telefonu. Pro jistotu občas použijte Uložit zálohu.");
+    }
+  }
+  function fillContact() {
+    $("kName").value = contact.n; $("kAddr").value = contact.a; $("kTel").value = contact.p;
+  }
+  function saveContact() {
+    contact = { n: $("kName").value.trim(), a: $("kAddr").value.trim(), p: $("kTel").value.trim(), t: Date.now() };
+    try { localStorage.setItem(CKEY, JSON.stringify(contact)); } catch (e) {}
+    scheduleCloud();
+  }
+  ["kName", "kAddr", "kTel"].forEach(function (id, i, arr) {
+    $(id).addEventListener("input", saveContact);
+    $(id).addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (i < arr.length - 1) $(arr[i + 1]).focus(); else $("name").focus();
+    });
+  });
+  function load() {
+    try { var c = JSON.parse(localStorage.getItem(CKEY) || "null"); if (c) contact = { n: c.n || "", a: c.a || "", p: c.p || "", t: c.t || 0 }; } catch (e) {}
+    fillContact();
+    try { rows = JSON.parse(localStorage.getItem(KEY) || "[]") || []; } catch (e) { rows = []; }
+  }
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch (e) {}
+    scheduleCloud();
+  }
+  function num(str) {
+    if (str == null) return null;
+    var t = String(str).toLowerCase();
+    var cm = /cm|centimetr/.test(t);
+    t = t.replace(/celé|celých|celá|čárka|tečka|bod/g, ".").replace(/,/g, ".").replace(/[^0-9.]/g, "");
+    var p = t.split(".");
+    if (p.length > 2) t = p[0] + "." + p.slice(1).join("");
+    if (t === "" || t === ".") return null;
+    var v = parseFloat(t);
+    if (isNaN(v)) return null;
+    if (cm || v >= 30) v = v / 100;
+    return v;
+  }
+  function calc(r) {
+    var w = num(r.w), d = num(r.d), h = num(r.h), s = num(r.s) || 0;
+    var floor = (w != null && d != null) ? w * d : null;
+    var perim = (w != null && d != null) ? 2 * (w + d) : null;
+    var walls = (perim != null && h != null) ? perim * Math.max(h - s, 0) : null;
+    var soklM2 = (perim != null && s) ? perim * (h != null ? Math.min(s, h) : s) : null;
+    return { w: w, d: d, h: h, s: s, floor: floor, walls: walls, perim: r.s ? perim : null, sokl: soklM2 };
+  }
+  function fmt(v) {
+    return v == null ? "0,00" : v.toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function readForm() {
+    var o = {};
+    ids.forEach(function (k) { o[k] = $(k).value.trim(); });
+    return o;
+  }
+  function updateLive() {
+    var c = calc(readForm());
+    $("lFloor").textContent = fmt(c.floor);
+    $("lWalls").textContent = fmt(c.walls);
+    $("lSokl").textContent = fmt(c.sokl);
+  }
+  function isEmpty(r) { return !ids.some(function (k) { return r[k]; }); }
+  function used() { return rows.filter(function (r) { return !isEmpty(r); }); }
+  function render() {
+    var tf = 0, tw = 0, ts = 0;
+    rows.forEach(function (r) { var c = calc(r); tf += c.floor || 0; tw += c.walls || 0; ts += c.sokl || 0; });
+    $("tSokl").textContent = fmt(ts);
+    $("tCount").textContent = used().length;
+    $("tFloor").textContent = fmt(tf);
+    $("tWalls").textContent = fmt(tw);
+    var list = $("list");
+    list.innerHTML = rows.map(function (r, i) {
+      var cur_ = r.id === editing;
+      var c = calc(r);
+      var dim = [r.w, r.d, r.h].map(function (x) { var n = num(x); return n == null ? "" : fmt(n); }).filter(Boolean).join(" × ");
+      var lines = [];
+      var col = [];
+      if (r.cc) col.push("strop: " + esc(r.cc));
+      if (r.cw) col.push("stěna: " + esc(r.cw));
+      if (r.cs) col.push("sokl: " + esc(r.cs));
+      if (col.length) lines.push(col.join(" · "));
+      var ut = [];
+      if (r.rib) ut.push(esc(r.rib) + " žeber");
+      if (r.cr) ut.push(esc(r.cr));
+      if (ut.length) lines.push("ÚT: " + ut.join(", "));
+      var dv = [];
+      if (r.door) dv.push(esc(r.door));
+      if (r.cl) dv.push("křídlo " + esc(r.cl));
+      if (r.cz) dv.push("zárubeň " + esc(r.cz));
+      if (dv.length) lines.push("Dveře: " + dv.join(", "));
+      return '<article class="card item' + (cur_ ? ' now' : '') + '">' +
+        '<h3>' + (i + 1) + '. ' + esc(r.name || "Bez názvu") + (cur_ ? ' <span class="badge">právě zadáváte</span>' : '') + '</h3>' +
+        (dim || c.s ? '<div class="dimline">' + (dim ? dim + ' m' : '') + (c.s ? (dim ? ' · ' : '') + 'sokl ' + fmt(c.s) + ' m' : '') + '</div>' : '') +
+        '<div class="nums"><div><span>Strop</span><b>' + fmt(c.floor) + ' m²</b></div>' +
+        '<div><span>Stěny</span><b>' + fmt(c.walls) + ' m²</b></div>' +
+        '<div><span>Sokl</span><b>' + fmt(c.sokl) + ' m²</b></div></div>' +
+        lines.map(function (l) { return '<div class="colors">' + l + '</div>'; }).join("") +
+        '<label class="cn">Poznámka<textarea data-note="' + r.id + '" rows="2">' + esc(r.note) + '</textarea></label>' +
+        '<div class="row">' + (cur_ ? '' : '<button type="button" class="small" data-edit="' + r.id + '">Upravit</button>') +
+        '<button type="button" class="small danger" data-del="' + r.id + '">Smazat</button></div></article>';
+    }).join("");
+  }
+  function blankRow() {
+    var o = { id: String(Date.now()) + Math.floor(Math.random() * 1000), t: Date.now() };
+    ids.forEach(function (k) { o[k] = ""; });
+    return o;
+  }
+  function fillForm(r) { ids.forEach(function (k) { $(k).value = r[k] || ""; }); updateLive(); }
+  function dropEmpty(keepId) { rows = rows.filter(function (r) { return r.id === keepId || !isEmpty(r); }); }
+  function startRoom() {
+    dropEmpty(null);
+    var r = blankRow();
+    rows.push(r); editing = r.id;
+    fillForm(r); persist(); render();
+  }
+  function selectRoom(id) {
+    var r = rows.filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    dropEmpty(id); editing = id;
+    fillForm(r); persist(); render();
+  }
+  function syncRow() {
+    var r = rows.filter(function (x) { return x.id === editing; })[0];
+    if (!r) return;
+    ids.forEach(function (k) { r[k] = $(k).value.trim(); });
+    r.t = Date.now();
+    persist(); render();
+  }
+
+  $("f").addEventListener("submit", function (e) {
+    e.preventDefault();
+    startRoom();
+    $("name").focus();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  ids.forEach(function (k, i) {
+    $(k).addEventListener("input", function () { updateLive(); syncRow(); });
+    $(k).addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      if (i < ids.length - 1) $(ids[i + 1]).focus();
+      else $("f").requestSubmit();
+    });
+  });
+
+  $("list").addEventListener("input", function (e) {
+    var ta = e.target;
+    if (!ta || !ta.getAttribute || !ta.getAttribute("data-note")) return;
+    var id = ta.getAttribute("data-note");
+    var r = rows.filter(function (x) { return x.id === id; })[0];
+    if (!r) return;
+    r.note = ta.value.trim(); r.t = Date.now();
+    if (id === editing) $("note").value = ta.value;
+    persist();
+  });
+  var armed = null;
+  $("list").addEventListener("click", function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    var eid = b.getAttribute("data-edit"), did = b.getAttribute("data-del");
+    if (eid) {
+      selectRoom(eid);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else if (did) {
+      if (armed === did) {
+        rows = rows.filter(function (x) { return x.id !== did; });
+        armed = null;
+        if (editing === did) {
+          if (rows.length) selectRoom(rows[rows.length - 1].id); else startRoom();
+        }
+        persist(); render();
+      } else {
+        armed = did; b.textContent = "Opravdu smazat?";
+      }
+    }
+  });
+  var clearArmed = false;
+  $("clear").addEventListener("click", function () {
+    if (!clearArmed) { clearArmed = true; $("clear").textContent = "Opravdu smazat vše?"; return; }
+    rows = []; clearArmed = false; $("clear").textContent = "Smazat vše";
+    startRoom();
+  });
+  $("copy").addEventListener("click", function () {
+    var head = ["Prostor", "š [m]", "d [m]", "v [m]", "Sokl [m]", "Strop [m²]", "Stěny [m²]", "Sokl [m²]", "Barva stěny", "Barva stropu",
+      "Barva soklu", "ÚT - počet žeber", "ÚT Barva", "Dveře", "Barva křídla", "Barva zárubně", "Poznámky"];
+    var lines = [head.join("\t")];
+    var rows = used();
+    rows.forEach(function (r) {
+      var c = calc(r);
+      lines.push([r.name, r.w, r.d, r.h, r.s, fmt(c.floor), fmt(c.walls), fmt(c.sokl), r.cw, r.cc, r.cs, r.rib, r.cr, r.door, r.cl, r.cz,
+        r.note].map(function (x) { return x == null ? "" : x; }).join("\t"));
+    });
+    var cl = [];
+    if (contact.n) cl.push("Jméno: " + contact.n);
+    if (contact.a) cl.push("Adresa: " + contact.a);
+    if (contact.p) cl.push("Telefon: " + contact.p);
+    var text = (cl.length ? cl.join("\n") + "\n\n" : "") + lines.join("\n");
+    var out = $("out");
+    function fallback() {
+      out.hidden = false;
+      out.innerHTML = '<textarea class="out" readonly></textarea><p class="hint">Text označte a zkopírujte ručně.</p>';
+      var ta = out.querySelector("textarea");
+      ta.value = text; ta.focus(); ta.select();
+    }
+    try {
+      navigator.clipboard.writeText(text).then(function () {
+        $("copy").textContent = "Zkopírováno";
+        setTimeout(function () { $("copy").textContent = "Kopírovat tabulku"; }, 1800);
+      }, fallback);
+    } catch (e) { fallback(); }
+  });
+
+  /* ---------- Obrázek tabulky ---------- */
+  var FONT = 'Calibri, Carlito, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif';
+  var lastBlob = null;
+
+  function wrapLines(ctx, text, maxW, maxLines) {
+    var words = text.split(/\s+/), lines = [], cur = "";
+    for (var i = 0; i < words.length; i++) {
+      var t = cur ? cur + " " + words[i] : words[i];
+      if (ctx.measureText(t).width <= maxW || !cur) cur = t;
+      else { lines.push(cur); cur = words[i]; }
+    }
+    if (cur) lines.push(cur);
+    if (lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      var last = lines[maxLines - 1];
+      while (last.length > 1 && ctx.measureText(last + "…").width > maxW) last = last.slice(0, -1);
+      lines[maxLines - 1] = last + "…";
+    }
+    return lines;
+  }
+  function drawCell(ctx, text, x, y, w, h, align, weight, base) {
+    if (text == null || text === "") return;
+    text = String(text);
+    var pad = 14, maxW = w - 2 * pad, size = base;
+    ctx.font = weight + " " + size + "px " + FONT;
+    while (ctx.measureText(text).width > maxW && size > 22) {
+      size -= 2; ctx.font = weight + " " + size + "px " + FONT;
+    }
+    var lines = [text];
+    if (ctx.measureText(text).width > maxW) {
+      size = 22; ctx.font = weight + " " + size + "px " + FONT;
+      lines = wrapLines(ctx, text, maxW, 2);
+    }
+    ctx.textBaseline = "middle";
+    ctx.textAlign = align;
+    var lh = size * 1.15, top = y + h / 2 - (lines.length - 1) * lh / 2;
+    var tx = align === "left" ? x + pad : x + w / 2;
+    lines.forEach(function (l, i) { ctx.fillText(l, tx, top + i * lh); });
+  }
+  function buildTable(withM2, withNote) {
+    var rows = used();
+    var colName  = { h: "Prostor", w: 5.2, a: "left", get: function (r) { return r.name; } };
+    var colDims = [
+      { h: "š\n[m]", w: 0.95, get: function (r, c) { return c.w == null ? r.w : fmt(c.w); } },
+      { h: "d\n[m]", w: 0.95, get: function (r, c) { return c.d == null ? r.d : fmt(c.d); } },
+      { h: "v\n[m]", w: 0.95, get: function (r, c) { return c.h == null ? r.h : fmt(c.h); } },
+      { h: "Sokl\n[m]", w: 1.05, get: function (r, c) { return r.s ? fmt(c.s) : ""; } }
+    ];
+    var colM2 = [
+      { h: "Strop\n[m²]", w: 1.3, get: function (r, c) { return c.floor == null ? "" : fmt(c.floor); }, tot: "f" },
+      { h: "Stěny\n[m²]", w: 1.3, get: function (r, c) { return c.walls == null ? "" : fmt(c.walls); }, tot: "w" },
+      { h: "Sokl\n[m²]", w: 1.3, get: function (r, c) { return c.sokl == null ? "" : fmt(c.sokl); }, tot: "s" }
+    ];
+    var colRest = [
+      { h: "Barva stěny", w: 1.95, get: function (r) { return r.cw; } },
+      { h: "Barva\nstropu", w: 1.55, get: function (r) { return r.cc; } },
+      { h: "Barva soklu", w: 1.95, get: function (r) { return r.cs; } },
+      { h: "ÚT - počet\nžeber", w: 1.7, get: function (r) { return r.rib; } },
+      { h: "ÚT Barva", w: 1.6, get: function (r) { return r.cr; } },
+      { h: "Dveře", w: 1.5, get: function (r) { return r.door; } },
+      { h: "Barva\nkřídla", w: 1.5, get: function (r) { return r.cl; } },
+      { h: "Barva\nzárubně", w: 1.6, get: function (r) { return r.cz; } }
+    ];
+    var cols = [colName].concat(colDims, withM2 ? colM2 : [], colRest);
+    if (withNote) cols.push({ h: "Poznámky", w: 4, a: "left", get: function (r) { return r.note; } });
+
+    var W = 3200, M = 24, HEAD = 132, RH = 76;
+    var sum = cols.reduce(function (s, c) { return s + c.w; }, 0);
+    var x = M;
+    cols.forEach(function (c) { c.px = Math.round((W - 2 * M) * c.w / sum); c.x = x; x += c.px; });
+    var last = cols[cols.length - 1];
+    last.px = W - M - last.x;
+
+    var dataRows = Math.max(rows.length, 12);
+    var nRows = dataRows + (withM2 ? 1 : 0);
+    var H = M * 2 + HEAD + nRows * RH;
+    var cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    var ctx = cv.getContext("2d");
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = "#1c2630";
+    cols.forEach(function (c) {
+      var parts = c.h.split("\n");
+      if (parts.length === 1) drawCell(ctx, c.h, c.x, M, c.px, HEAD, "center", "bold", 40);
+      else {
+        ctx.font = "bold 40px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        var maxL = Math.max.apply(null, parts.map(function (p) { return ctx.measureText(p).width; }));
+        var fs = 40;
+        while (maxL > c.px - 24 && fs > 22) { fs -= 2; ctx.font = "bold " + fs + "px " + FONT; maxL = Math.max.apply(null, parts.map(function (p) { return ctx.measureText(p).width; })); }
+        ctx.fillText(parts[0], c.x + c.px / 2, M + HEAD / 2 - fs * 0.6);
+        ctx.fillText(parts[1], c.x + c.px / 2, M + HEAD / 2 + fs * 0.6);
+      }
+    });
+
+    var tf = 0, tw = 0, ts = 0;
+    ctx.fillStyle = "#111111";
+    rows.forEach(function (r, i) {
+      var c = calc(r); tf += c.floor || 0; tw += c.walls || 0; ts += c.sokl || 0;
+      var y = M + HEAD + i * RH;
+      cols.forEach(function (col) { drawCell(ctx, col.get(r, c), col.x, y, col.px, RH, col.a || "center", "normal", 36); });
+    });
+    if (withM2) {
+      var ty = M + HEAD + dataRows * RH;
+      ctx.fillStyle = "#111111";
+      drawCell(ctx, "Celkem", cols[0].x, ty, cols[0].px, RH, "left", "bold", 36);
+      cols.forEach(function (col) {
+        if (col.tot === "f") drawCell(ctx, fmt(tf), col.x, ty, col.px, RH, "center", "bold", 36);
+        if (col.tot === "w") drawCell(ctx, fmt(tw), col.x, ty, col.px, RH, "center", "bold", 36);
+        if (col.tot === "s") drawCell(ctx, fmt(ts), col.x, ty, col.px, RH, "center", "bold", 36);
+      });
+    }
+
+    ctx.strokeStyle = "#8f9aa5"; ctx.lineWidth = 2;
+    var left = M, right = W - M, top = M, bottom = H - M;
+    ctx.beginPath();
+    for (var ri = 0; ri <= nRows; ri++) {
+      var yy = M + HEAD + ri * RH;
+      if (ri === 0 || ri <= nRows) { ctx.moveTo(left, yy); ctx.lineTo(right, yy); }
+    }
+    ctx.moveTo(left, top); ctx.lineTo(right, top);
+    cols.forEach(function (col) { ctx.moveTo(col.x, top); ctx.lineTo(col.x, bottom); });
+    ctx.moveTo(right, top); ctx.lineTo(right, bottom);
+    ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = "#5e6a75";
+    ctx.beginPath(); ctx.moveTo(left, M + HEAD); ctx.lineTo(right, M + HEAD); ctx.stroke();
+    return cv;
+  }
+
+  function buildCanvas(withM2, withNote) {
+    var tbl = buildTable(withM2, withNote);
+    var parts = [];
+    if (contact.n) parts.push("Jméno: " + contact.n);
+    if (contact.a) parts.push("Adresa: " + contact.a);
+    if (contact.p) parts.push("Tel.: " + contact.p);
+    if (!parts.length) return tbl;
+    var BAND = 110;
+    var cv = document.createElement("canvas");
+    cv.width = tbl.width; cv.height = tbl.height + BAND;
+    var ctx = cv.getContext("2d");
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = "#1c2630"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    var text = parts.join("      "), size = 44, maxW = cv.width - 48;
+    ctx.font = "bold " + size + "px " + FONT;
+    while (ctx.measureText(text).width > maxW && size > 24) { size -= 2; ctx.font = "bold " + size + "px " + FONT; }
+    ctx.fillText(text, 24 + 14, BAND / 2 + 8);
+    ctx.drawImage(tbl, 0, BAND);
+    return cv;
+  }
+
+  var downloads = true;
+  $("make").addEventListener("click", function () {
+    var stat = $("makeStat");
+    stat.textContent = "Vytvářím tabulku…";
+    try {
+      var cv = buildCanvas($("optM2").checked, $("optNote").checked);
+      var img = $("shot");
+      img.onerror = function () {
+        try {
+          cv.toBlob(function (b) {
+            if (!b) { stat.textContent = "Obrázek se nepodařilo zobrazit."; return; }
+            img.onerror = function () { stat.textContent = "Obrázek se nepodařilo zobrazit."; };
+            img.src = URL.createObjectURL(b);
+          }, "image/png");
+        } catch (e2) { stat.textContent = "Obrázek se nepodařilo zobrazit."; }
+      };
+      img.src = cv.toDataURL("image/png");
+      $("shotWrap").hidden = false;
+      $("shotHint").textContent = downloads
+        ? "Náhled můžete posouvat do stran, uložený obrázek má plné rozlišení. Stiskněte Uložit obrázek a zvolte Uložit obrázek (do Fotek)."
+        : "Náhled můžete posouvat do stran. Podržte prst na obrázku a zvolte Uložit do Fotek (na počítači pravé tlačítko, Uložit obrázek jako).";
+      lastBlob = null;
+      cv.toBlob(function (b) { lastBlob = b; }, "image/png");
+      stat.textContent = used().length
+        ? "Tabulka je hotová: " + used().length + " místností."
+        : "Tabulka je hotová, zatím prázdná. Řádky vyplníte po zaměření.";
+      $("shotWrap").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (e) {
+      stat.textContent = "Tabulku se nepodařilo vytvořit: " + (e && e.message ? e.message : "neznámá chyba");
+    }
+  });
+  function downloadBlob(blob, name) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  }
+  $("saveImg").addEventListener("click", function () {
+    if (!lastBlob) { $("makeStat").textContent = "Obrázek se ještě připravuje, zkuste to za chvíli."; return; }
+    var file = null;
+    try { file = new File([lastBlob], "zamereni-mistnosti.png", { type: "image/png" }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file] }).then(function () {
+        $("makeStat").textContent = "Hotovo.";
+      }, function (err) {
+        if (err && err.name === "AbortError") $("makeStat").textContent = "Uložení bylo zrušeno.";
+        else $("makeStat").textContent = "Sdílení se nepovedlo. Podržte prst na obrázku a zvolte Uložit do Fotek.";
+      });
+    } else {
+      downloadBlob(lastBlob, "zamereni-mistnosti.png");
+      $("makeStat").textContent = "Obrázek se stáhl do složky se stahováním.";
+    }
+  });
+
+  /* ---------- Diktování ---------- */
+  var cur = 0, listening = false, dict = null;
+  function setCur(i) {
+    cur = Math.max(0, Math.min(ids.length - 1, i));
+    ids.forEach(function (k, j) { $(k).classList.toggle("target", listening && j === cur); });
+  }
+  ids.forEach(function (k, i) { $(k).addEventListener("focus", function () { setCur(i); }); });
+  function say(t) { $("dstat").textContent = t; }
+
+  function fieldName() { return LABELS[cur]; }
+  function showField() { $("dfield").textContent = "Pole: " + fieldName(); }
+  function useKeyboardMic() {
+    var el = $(ids[cur]);
+    el.focus();
+    say("Stiskněte mikrofon na klávesnici telefonu a mluvte: " + fieldName() + ".");
+  }
+  var origSetCur = setCur;
+  setCur = function (i) { origSetCur(i); showField(); };
+  $("mic").addEventListener("click", function () {
+    if (dict) {
+      if (dict.active()) { dict.stop().catch(function () {}); return; }
+      say("Spouštím mikrofon…");
+      dict.start().catch(function (err) {
+        if (err && err.code === "not_granted") say("Mikrofon není povolený. Použijte mikrofon na klávesnici.");
+        else if (err && err.code === "unavailable") { dict = null; useKeyboardMic(); }
+      });
+    } else {
+      useKeyboardMic();
+    }
+  });
+  $("nextF").addEventListener("click", function () { setCur(cur + 1); $(ids[cur]).focus(); say("Teď: " + fieldName()); });
+  $("prevF").addEventListener("click", function () { setCur(cur - 1); $(ids[cur]).focus(); say("Teď: " + fieldName()); });
+  showField();
+
+  (async function () {
+    var d = null;
+    try { d = window.claude && await window.claude.use("dictation"); } catch (e) { d = null; }
+    if (!d) return;
+    dict = d;
+
+    d.onState(function (e) {
+      listening = e.state === "listening" || e.state === "starting";
+      var on = e.state !== "idle";
+      $("mic").classList.toggle("on", on);
+      $("micLabel").textContent = e.state === "listening" ? "Stop" : (e.state === "idle" ? "Diktovat" : "…");
+      setCur(cur);
+      if (e.state === "listening") say("Poslouchám: " + LABELS[cur]);
+      if (e.state === "idle") {
+        if (e.reason === "not_granted") say("Mikrofon není povolený. Použijte mikrofon na klávesnici.");
+        else if (e.reason === "unavailable") { dict = null; say("Mikrofon tu není k dispozici. Použijte mikrofon na klávesnici."); }
+        else if (e.reason === "rate_limited") say("Mikrofon je právě obsazený, zkuste to za chvíli.");
+        else if (e.reason === "upstream_error") say("Rozpoznávání řeči selhalo, zkuste to znovu.");
+        else say("Diktování zastaveno.");
+      }
+    });
+    d.onPartial(function (e) { if (e.text) say("… " + e.text); });
+    d.onFinal(function (e) {
+      var raw = e.text.trim();
+      if (!raw) return;
+      var cmd = raw.toLowerCase().replace(/[.,!?]/g, "");
+      var seq = $("seq").checked;
+      if (cmd === "uložit" || cmd === "hotovo" || cmd === "ulož") { $("f").requestSubmit(); setCur(0); say("Uloženo. Další místnost: " + LABELS[0]); return; }
+      if (cmd === "přeskočit" || cmd === "další" || cmd === "dál") { setCur(cur + 1); say("Přeskočeno. Teď: " + LABELS[cur]); return; }
+      if (cmd === "zpět" || cmd === "předchozí") { setCur(cur - 1); say("Zpět na pole: " + LABELS[cur]); return; }
+      var text = raw.replace(/[.!?]+$/, "");
+      var el = $(ids[cur]);
+      if (seq) { el.value = text; }
+      else { el.value = el.value ? el.value + " " + text : text; }
+      updateLive();
+      if (seq) {
+        if (cur === ids.length - 1) { $("f").requestSubmit(); setCur(0); say("Uloženo. Další místnost: " + LABELS[0]); }
+        else { setCur(cur + 1); say("Zapsáno: " + text + ". Teď: " + LABELS[cur]); }
+      } else say("Zapsáno: " + text);
+    });
+  })();
+
+  $("bkSave").addEventListener("click", function () {
+    var data = JSON.stringify({ app: "zamereni", v: 1, rows: used(), contact: contact }, null, 1);
+    var blob = new Blob([data], { type: "application/json" });
+    var d = new Date(), pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    var name = "zamereni-zaloha-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + ".json";
+    var file = null;
+    try { file = new File([blob], name, { type: "application/json" }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file] }).catch(function () {});
+    } else downloadBlob(blob, name);
+  });
+  $("bkLoad").addEventListener("change", function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var o = JSON.parse(rd.result);
+        if (!o || !Array.isArray(o.rows)) throw new Error("bad");
+        rows = o.rows.map(function (r) { var b = blankRow(); ids.forEach(function (k) { b[k] = r[k] == null ? "" : String(r[k]); }); return b; });
+        if (o.contact) { contact = { n: o.contact.n || "", a: o.contact.a || "", p: o.contact.p || "", t: Date.now() }; try { localStorage.setItem(CKEY, JSON.stringify(contact)); } catch (e2) {} fillContact(); }
+        startRoom();
+        setCloudStat("Záloha je načtená: " + used().length + " místností.");
+      } catch (e3) { setCloudStat("Tento soubor není záloha zaměření."); }
+      $("bkLoad").value = "";
+    };
+    rd.readAsText(f);
+  });
+
+  load();
+  rows.forEach(function (r) { ids.forEach(function (k) { if (r[k] == null) r[k] = ""; }); });
+  if (rows.length) { editing = rows[rows.length - 1].id; fillForm(rows[rows.length - 1]); }
+  else { var first = blankRow(); rows.push(first); editing = first.id; persist(); }
+  render(); updateLive();
+  initCloud();
+  if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }
+})();
+</script>
+</body>
+</html>
